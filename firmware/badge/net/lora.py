@@ -10,12 +10,13 @@ from hardware import board
 
 
 class LoraRadio:
-    def __init__(self, tx_led=None, tx_power=9, frequency=906.250, bandwidth=500.0, spreading_factor=7, coding_rate=5):
+    def __init__(self, tx_led=None, tx_power=9, frequency=906.250, bandwidth=500.0, spreading_factor=7, coding_rate=5, region="US"):
         # Defaults are overriten by the ones set on badge.py
         # Settings
         # https://meshtastic.org/docs/overview/radio-settings/
         self.freq_slot = 9
-        self.frequency = frequency
+        self.region = self._normalize_region(region)
+        self.frequency = self._clamp_frequency(self.region, frequency)
         self.bandwidth = bandwidth
         self.coding_rate = coding_rate  # 4/x bit redundancy, increases reliability but decreases datarate: 5 - 8
         self.spreading_factor = spreading_factor  # 1<<x num chirps per symbol, each step doubles airtime, adds 2.5dB: 7-12
@@ -34,7 +35,7 @@ class LoraRadio:
         self.tx_led = tx_led
 
         try:
-            print("Initializing SX1262...")
+            print(f"Initializing SX1262 for region {self.region} at {self.frequency} MHz...")
             self.radio = SX1262(
                 spi_host=2, sck=8, mosi=3, miso=9, cs=17, irq=16, rst=18, gpio=15
             )
@@ -66,6 +67,30 @@ class LoraRadio:
             sys.print_exception(ex)
             self.radio = None
             self.fake_rx_buffer = collections.deque([], 3)
+
+    def _normalize_region(self, region):
+        if region is None:
+            return "US"
+        region = str(region).strip().upper()
+        if region in ("US", "EU"):
+            return region
+        return "US"
+
+    def _clamp_frequency(self, region, frequency):
+        frequency = float(frequency)
+        if region == "EU":
+            # For Hackaday Europe, exactly one frequency was chosen as acceptable.
+            lower = 869.525
+            upper = 869.525
+        else:
+            lower = 902.0
+            upper = 928.0
+        if frequency < lower or frequency > upper:
+            print(
+                f"LoRa region {region} clamped frequency from {frequency} MHz to {lower} MHz-{upper} MHz"
+            )
+            return max(lower, min(frequency, upper))
+        return frequency
 
     def _handle_events(self, events):
         if events & SX1262.RX_DONE:

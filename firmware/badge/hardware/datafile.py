@@ -60,6 +60,7 @@ class Config(DataFile):
     Config keys:
         address: Set automatically, should not be modified
         alias: My nickname (max 16 characters)
+        radio_region: LoRa region selection (US or EU) that bounds the TX band plan
     """
 
     def __init__(self):

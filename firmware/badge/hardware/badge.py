@@ -40,11 +40,21 @@ class Badge:
         bandwidth = self.get_float("radio_bandwidth")
         spreading_factor = self.get_int("radio_spreading_factor")
         coding_rate = self.get_int("radio_coding_rate")
+        radio_region = self.config.get("radio_region")
+        if isinstance(radio_region, bytes):
+            radio_region = radio_region.decode().strip().upper()
+        elif radio_region is None:
+            radio_region = "US"
+        else:
+            radio_region = str(radio_region).strip().upper()
+        if radio_region not in ("US", "EU"):
+            print("Invalid radio region {}. Falling back to US.".format(radio_region))
+            radio_region = "US"
         self.send_cooldown_ms = self.get_int("send_cooldown_ms")
 
         print (
-            "Initializing LoRa radio tx power {}, frequency {}, bandwidth {}, SF{}, CR{}."
-            .format(tx_power, frequency, bandwidth, spreading_factor, coding_rate)
+            "Initializing LoRa radio region {}, tx power {}, frequency {}, bandwidth {}, SF{}, CR{}."
+            .format(radio_region, tx_power, frequency, bandwidth, spreading_factor, coding_rate)
         )
         self.lora: LoraRadio = LoraRadio(
             board.DEBUG_LED,
@@ -53,6 +63,7 @@ class Badge:
             bandwidth=bandwidth,
             spreading_factor=spreading_factor,
             coding_rate=coding_rate,
+            region=radio_region,
         )
 
         # Setup Display and Input
@@ -77,6 +88,7 @@ class Badge:
         self._setup_default_float("radio_bandwidth", b'500.0')
         self._setup_default_int("radio_spreading_factor", b'7')
         self._setup_default_int("radio_coding_rate", b'5')
+        self._setup_default_config_value("radio_region", b'US')
         self._setup_default_int("chat_ttl", b'3')
         self._setup_default_int("send_cooldown_ms", b'1')
 
