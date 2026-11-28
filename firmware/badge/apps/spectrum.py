@@ -107,6 +107,8 @@ class Spectrum(BaseApp):
             bar.set_pos(self.graph_x_offset + i * self.bar_width, self.graph_y_offset + self.graph_height)
             bar.set_style_bg_color(lvgl.color_hex(0x00FF00), 0)
             bar.set_style_border_width(0, 0)
+            if self.display_mode == "waterfall":
+                bar.add_flag(lvgl.obj.FLAG.HIDDEN)
             self.spectrum_bars.append(bar)
 
         # Save original radio frequency
