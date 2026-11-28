@@ -268,6 +268,12 @@ class Spectrum(BaseApp):
             # Advance to next row in circular buffer
             self.waterfall_next_row = (self.waterfall_next_row + 1) % self.waterfall_rows
 
+            for ch_idx, pixel in enumerate(row):
+                try:
+                    pixel.set_style_bg_color(lvgl.color_hex(0x000000), 0)
+                except:
+                    pass
+
             update_time = time.ticks_diff(time.ticks_ms(), start_time)
             print(f"[WATERFALL] Update took {update_time}ms, next_row now: {self.waterfall_next_row}")
 
