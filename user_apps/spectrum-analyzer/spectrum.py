@@ -111,6 +111,10 @@ class Spectrum(BaseApp):
                 bar.add_flag(lvgl.obj.FLAG.HIDDEN)
             self.spectrum_bars.append(bar)
 
+        if self.display_mode == "waterfall":
+            self.draw_waterfall_history()
+            self.draw_scale_labels()
+
         # Save original radio frequency
         try:
             self.original_freq = self.badge.lora.frequency
@@ -271,6 +275,37 @@ class Spectrum(BaseApp):
         if self.check_buttons():
             return
 
+    def draw_waterfall_history(self):
+        """Rebuild waterfall pixels from the cached scan history."""
+        for row in self.waterfall_pixels:
+            for pixel in row:
+                pixel.delete()
+        self.waterfall_pixels = []
+        self.waterfall_next_row = 0
+
+        # Draw existing waterfall data if we have any (draw all rows we have)
+        if len(self.waterfall_data) > 0:
+            # Draw all cached rows to show full history
+            for row_idx, scan_data in enumerate(self.waterfall_data):
+                y_pos = self.graph_y_offset + row_idx * self.waterfall_row_height
+                row_pixels = []
+                for ch_idx, rssi in enumerate(scan_data):
+                    x_pos = self.graph_x_offset + ch_idx * self.bar_width
+                    color = self.get_color_for_rssi(rssi)
+                    pixel = lvgl.obj(self.badge.display.screen)
+                    pixel.set_size(self.bar_width - 1, self.waterfall_row_height)
+                    pixel.set_pos(x_pos, y_pos)
+                    pixel.set_style_bg_color(lvgl.color_hex(color), 0)
+                    pixel.set_style_border_width(0, 0)
+                    row_pixels.append(pixel)
+                self.waterfall_pixels.append(row_pixels)
+
+            # Set next_row to start of buffer if full, otherwise next available position
+            if len(self.waterfall_pixels) >= self.waterfall_rows:
+                self.waterfall_next_row = 0  # Circular buffer will overwrite from start
+            else:
+                self.waterfall_next_row = len(self.waterfall_pixels)
+
     def toggle_display_mode(self):
         """Toggle between spectrum and waterfall display modes."""
         if self.display_mode == "spectrum":
@@ -282,28 +317,7 @@ class Spectrum(BaseApp):
                 except:
                     pass
 
-            # Draw existing waterfall data if we have any (draw all rows we have)
-            if len(self.waterfall_data) > 0:
-                # Draw all cached rows to show full history
-                for row_idx, scan_data in enumerate(self.waterfall_data):
-                    y_pos = self.graph_y_offset + row_idx * self.waterfall_row_height
-                    row_pixels = []
-                    for ch_idx, rssi in enumerate(scan_data):
-                        x_pos = self.graph_x_offset + ch_idx * self.bar_width
-                        color = self.get_color_for_rssi(rssi)
-                        pixel = lvgl.obj(self.badge.display.screen)
-                        pixel.set_size(self.bar_width - 1, self.waterfall_row_height)
-                        pixel.set_pos(x_pos, y_pos)
-                        pixel.set_style_bg_color(lvgl.color_hex(color), 0)
-                        pixel.set_style_border_width(0, 0)
-                        row_pixels.append(pixel)
-                    self.waterfall_pixels.append(row_pixels)
-
-                # Set next_row to start of buffer if full, otherwise next available position
-                if len(self.waterfall_pixels) >= self.waterfall_rows:
-                    self.waterfall_next_row = 0  # Circular buffer will overwrite from start
-                else:
-                    self.waterfall_next_row = len(self.waterfall_pixels)
+            self.draw_waterfall_history()
         else:
             self.display_mode = "spectrum"
 
