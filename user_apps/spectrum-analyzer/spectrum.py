@@ -16,9 +16,9 @@ class Spectrum(BaseApp):
         self.foreground_sleep_ms = 1  # Minimal sleep - each channel scan takes ~4ms anyway
 
         # Spectrum settings
-        self.start_freq = 860.0  # MHz
-        self.end_freq = 886.0    # MHz
-        self.num_channels = 52   # Number of frequency steps (0.5 MHz apart)
+        self.start_freq = 902.0  # MHz
+        self.end_freq = 928.0    # MHz
+        self.num_channels = int((self.end_freq - self.start_freq) / 0.5)+1   # Number of frequency steps (0.5 MHz apart)
         self.channel_width = (self.end_freq - self.start_freq) / self.num_channels
 
         # Display settings
