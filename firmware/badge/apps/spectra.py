@@ -49,11 +49,9 @@ class SpectraMode:
     """Base class for mode implementations."""
 
     name: str
-    idx: int
     page: lvgl.obj_class
 
-    def __init__(self, idx: int):
-        self.idx = idx
+    def __init__(self):
         self.instantiate_page()
 
     def instantiate_page(self):
@@ -102,8 +100,8 @@ class LoRa(SpectraMode):
 
     name = "LoRa"
 
-    def __init__(self, idx: int):
-        super().__init__(idx)
+    def __init__(self):
+        super().__init__()
     def get_title(self) -> str:
         return self.name + " Hello World"
 
@@ -112,8 +110,8 @@ class WiFi(SpectraMode):
 
     name = "WiFi"
 
-    def __init__(self, idx: int):
-        super().__init__(idx)
+    def __init__(self):
+        super().__init__()
     def get_title(self) -> str:
         return self.name + " Hello Cruel World"
 
@@ -130,8 +128,8 @@ class Spectra(BaseApp):
 
         self.current_mode : int = 0
         self.modes : list[SpectraMode] = [
-            LoRa(0),
-            WiFi(1),
+            LoRa(),
+            WiFi(),
         ]
 
     def switch_to_background(self):
