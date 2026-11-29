@@ -1,0 +1,168 @@
+"""Multi-mode spectrum analyzer by jkunkee"""
+"""Inspired by Spectrum Analyzer by blinkingthing"""
+
+"""AI tool usage: spicy autocomplete, Q&A about superclass and other infra"""
+
+# Does the app always have the LVGL objects allocated, or do we give them up?
+# Let's implement one and see how much it eats.
+
+import lvgl
+from apps.base_app import BaseApp
+from ui import styles
+
+_fn_label_style = lvgl.style_t()
+_fn_label_style.init()
+_fn_label_style.set_text_font(lvgl.font_montserrat_12)
+_fn_label_style.set_bg_color(styles.hackaday_grey)
+_fn_label_style.set_text_color(styles.hackaday_yellow)
+_fn_label_style.set_radius(0)
+_fn_label_style.set_border_width(0)
+_fn_label_style.set_pad_all(0)
+
+def _fn_label(root: lvgl.obj_class, f_key: int, text: str):
+    # Close to but not quite what Display.py does
+    label = lvgl.label(root)
+    label.set_text(text)
+    label.add_style(_fn_label_style, 0) # 0 means this style applies to all states
+
+    alignment = [
+        lvgl.ALIGN.BOTTOM_LEFT,
+        lvgl.ALIGN.BOTTOM_LEFT,
+        lvgl.ALIGN.BOTTOM_LEFT,
+        lvgl.ALIGN.BOTTOM_LEFT,
+        lvgl.ALIGN.BOTTOM_RIGHT][f_key-1]
+    # N.B. get_width relies on this and all parent layouts having run, so it isn't useful here.
+    width = lvgl.text_get_width(text, len(text), lvgl.font_montserrat_12, 1)
+    # The variations between these pixel values and the ones in display.py are probably within
+    # the screen placement tolerance on the badge.
+    x = [
+        max(12 - width / 2, 0),
+        114 - width / 2,
+        215 - width / 2,
+        315 - width / 2,
+        min(-14 + width / 2, 0)
+    ][f_key-1]
+    print(f"f_key: {f_key}, x: {int(x)}, width: {width}")
+    label.align(alignment, int(x), 0)
+
+class SpectraMode:
+    """Base class for mode implementations."""
+
+    name: str
+    idx: int
+    page: lvgl.obj_class
+
+    def __init__(self, idx: int):
+        self.idx = idx
+        self.instantiate_page()
+
+    def instantiate_page(self):
+        self.page = lvgl.obj()
+        #self.page.remove_style_all() # so, that's load-bearing! neat!
+        self.page.set_style_bg_color(lvgl.color_hex(0x000000), 0)
+
+        # This UI needs much higher information density than the Page infra
+        # allows for, so much of this design is copy-pasted from spectrum.py
+        # that already solved that problem. (So, not spicy autocomplete.)
+
+        # Create title label
+        self.title_label = lvgl.label(self.page)
+        self.title_label.set_text(self.get_title())
+        self.title_label.set_style_text_color(styles.hackaday_yellow, 0)
+        self.title_label.set_style_text_font(lvgl.font_montserrat_12, 0)
+        self.title_label.set_pos(10, 2)
+
+        # Create status label
+        self.status_label = lvgl.label(self.page)
+        self.status_label.set_text("Ready.")
+        self.status_label.set_style_text_color(lvgl.color_hex(0x00FF00), 0)
+        self.status_label.set_style_text_font(lvgl.font_montserrat_12, 0)
+        self.status_label.set_pos(360, 2)
+
+        # Create info label (shows peak and current info)
+        self.info_label = lvgl.label(self.page)
+        self.info_label.set_text("Peak: --- dBm")
+        self.info_label.set_style_text_color(lvgl.color_hex(0xFFFFFF), 0)
+        self.info_label.set_style_text_font(lvgl.font_montserrat_12, 0)
+        self.info_label.set_pos(10, 16)
+
+        # Function key labels
+        _fn_label(self.page, 1, "Hold")
+        _fn_label(self.page, 2, "Recal")
+        _fn_label(self.page, 3, "Mode")
+        _fn_label(self.page, 4, "Settings")
+        _fn_label(self.page, 5, "Exit")
+
+    def get_title(self) -> str:
+        """Override with constructed title string, typically with current freq range"""
+        return self.name
+
+class LoRa(SpectraMode):
+    """LoRa band scanning using the SX1262."""
+
+    name = "LoRa"
+
+    def __init__(self, idx: int):
+        super().__init__(idx)
+    def get_title(self) -> str:
+        return self.name + " Hello World"
+
+class WiFi(SpectraMode):
+    """WiFi band scanning using the ESP32."""
+
+    name = "WiFi"
+
+    def __init__(self, idx: int):
+        super().__init__(idx)
+    def get_title(self) -> str:
+        return self.name + " Hello Cruel World"
+
+class Spectra(BaseApp):
+    """Multi-mode spectrum analyzer app."""
+
+    old_screen: lvgl.obj_class = None
+
+    def __init__(self, name: str, badge):
+        super().__init__(name, badge)
+
+        self.foreground_sleep_ms = 10 # Reasonable minimum to ensure asyncio runs other apps
+        #self.background_sleep_ms = 10 # no background work, but first run_foreground after resume waits for it
+
+        self.current_mode : int = 0
+        self.modes : list[SpectraMode] = [
+            LoRa(0),
+            WiFi(1),
+        ]
+
+    def switch_to_background(self):
+        if self.old_screen is None:
+            self.old_screen = lvgl.obj()
+        lvgl.screen_load(self.old_screen)
+        return super().switch_to_background()
+
+    def switch_to_foreground(self):
+        super().switch_to_foreground()
+
+        #self.badge.display.clear() # comes in pre-cleared
+        # Not using Page.py infra, so need to do this manually
+        self.old_screen = lvgl.screen_active()
+        lvgl.screen_load(self.modes[self.current_mode].page)
+
+    def run_foreground(self):
+        if self.badge.keyboard.f1():
+            """self.switch_to_next_mode()"""
+            self.current_mode = (self.current_mode + 1) % len(self.modes)
+            lvgl.screen_load(self.modes[self.current_mode].page)
+            print(f"spectra: switched to {self.modes[self.current_mode].name}")
+        if self.badge.keyboard.f2():
+            """self.recalibrate()"""
+        if self.badge.keyboard.f3():
+            """self.switch_to_next_band()"""
+        if self.badge.keyboard.f4():
+            """self.switch_to_settings()"""
+        if self.badge.keyboard.f5():
+            self.switch_to_background()
+
+    def run_background(self):
+        # No background work to do.
+        pass
