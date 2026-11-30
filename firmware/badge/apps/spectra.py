@@ -9,6 +9,7 @@
 import lvgl
 from apps.base_app import BaseApp
 from ui import styles
+import math
 
 _fn_label_style = lvgl.style_t()
 _fn_label_style.init()
@@ -18,6 +19,13 @@ _fn_label_style.set_text_color(styles.hackaday_yellow)
 _fn_label_style.set_radius(0)
 _fn_label_style.set_border_width(0)
 _fn_label_style.set_pad_all(0)
+
+_display_style = lvgl.style_t()
+_display_style.init()
+_display_style.set_bg_color(lvgl.color_hex(0x000000))
+_display_style.set_radius(0)
+_display_style.set_border_width(0)
+_display_style.set_pad_all(0)
 
 def _fn_label(root: lvgl.obj_class, f_key: int, text: str):
     # Close to but not quite what Display.py does
@@ -71,20 +79,21 @@ class SpectraMode:
         self.title_label.set_style_text_color(styles.hackaday_yellow, 0)
         self.title_label.set_style_text_font(lvgl.font_montserrat_12, 0)
         self.title_label.set_pos(10, 2)
+        self.title_label.align(lvgl.ALIGN.TOP_LEFT, 5, 0)
 
         # Create status label
         self.status_label = lvgl.label(self.page)
         self.status_label.set_text("Ready.")
         self.status_label.set_style_text_color(lvgl.color_hex(0x00FF00), 0)
         self.status_label.set_style_text_font(lvgl.font_montserrat_12, 0)
-        self.status_label.set_pos(360, 2)
+        self.status_label.align(lvgl.ALIGN.TOP_RIGHT, -5, 0)
 
         # Create info label (shows peak and current info)
         self.info_label = lvgl.label(self.page)
         self.info_label.set_text("Peak: --- dBm")
         self.info_label.set_style_text_color(lvgl.color_hex(0xFFFFFF), 0)
         self.info_label.set_style_text_font(lvgl.font_montserrat_12, 0)
-        self.info_label.set_pos(10, 16)
+        self.info_label.align(lvgl.ALIGN.TOP_MID, 0, 0)
 
         # Function key labels
         _fn_label(self.page, 1, "Hold")
@@ -92,6 +101,55 @@ class SpectraMode:
         _fn_label(self.page, 3, "Mode")
         _fn_label(self.page, 4, "Settings")
         _fn_label(self.page, 5, "Exit")
+
+        # Set up area for displaying data
+        self.display_area = lvgl.obj(self.page)
+        self.display_area.set_size(428, 114)
+        self.display_area.set_pos(0, 16)
+        self.display_area.add_style(_display_style, 0)
+
+        # Instantaneous chart
+        self.chart_data: int[10] = [-102] * 10
+
+        self.chart = lvgl.chart(self.display_area)
+        self.chart.add_style(_display_style, 0)
+        self.chart.set_size(lvgl.pct(92), lvgl.pct(85))
+        self.chart.align(lvgl.ALIGN.TOP_RIGHT, 0, 0)
+        self.chart.set_type(lvgl.chart.TYPE.BAR)
+        self.chart.set_point_count(len(self.chart_data))
+        self.chart_series = self.chart.add_series(lvgl.color_hex(0xFF0000), lvgl.chart.AXIS.PRIMARY_Y)
+        self.chart.set_series_values(self.chart_series, self.chart_data, len(self.chart_data))
+        self.chart.set_axis_range(lvgl.chart.AXIS.PRIMARY_Y, -220, 0)
+        self.chart.set_div_line_count(0, 6)
+        self.chart.set_style_pad_column(1, lvgl.PART.MAIN) # ensure at least one pixel between bars
+
+        self.chart_scale_y = lvgl.scale(self.display_area)
+        self.chart_scale_y.set_width(lvgl.pct(8))
+        self.chart_scale_y.set_height(lvgl.pct(85))
+        self.chart_scale_y.align(lvgl.ALIGN.TOP_LEFT, 0, 0)
+        self.chart_scale_y.set_mode(lvgl.scale.MODE.VERTICAL_LEFT)
+        self.chart_scale_y.set_total_tick_count(5)
+        self.chart_scale_y.set_major_tick_every(2) # redundant?
+        self.chart_scale_y.set_range(-220, 0)
+        self.chart_scale_y.set_style_line_width(0, lvgl.PART.MAIN)
+        self.chart_scale_y.set_style_length(0, lvgl.PART.INDICATOR)
+        self.chart_scale_y.set_style_length(0, lvgl.PART.ITEMS)
+        self.chart_scale_y.set_style_pad_ver(8, 0) # half-line of font
+        self.chart_scale_y.set_label_show(True)
+
+        self.chart_scale_x = lvgl.scale(self.display_area)
+        self.chart_scale_x.set_width(lvgl.pct(92))
+        self.chart_scale_x.set_height(lvgl.pct(15))
+        self.chart_scale_x.set_mode(lvgl.scale.MODE.HORIZONTAL_BOTTOM)
+        self.chart_scale_x.align(lvgl.ALIGN.BOTTOM_RIGHT, 0, 0)
+        self.chart_scale_x.set_total_tick_count(10)
+        self.chart_scale_x.set_major_tick_every(math.ceil(10 / 5))
+        self.chart_scale_x.set_range(1, 10)
+        self.chart_scale_x.set_style_line_width(0, lvgl.PART.MAIN)
+        self.chart_scale_x.set_style_length(0, lvgl.PART.INDICATOR)
+        self.chart_scale_x.set_style_length(0, lvgl.PART.ITEMS)
+        self.chart_scale_x.set_style_pad_hor(int(428 * 0.92 / 10 / 2), 0) # needs to be dynamic to align with bars?!
+        self.chart_scale_x.set_label_show(True)
 
     def get_title(self) -> str:
         """Override with constructed title string, typically with current freq range"""
