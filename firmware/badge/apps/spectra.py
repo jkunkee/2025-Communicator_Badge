@@ -150,7 +150,6 @@ class Spectra(BaseApp):
 
     def run_foreground(self):
         if self.badge.keyboard.f1():
-            """self.switch_to_next_mode()"""
             self.current_mode = (self.current_mode + 1) % len(self.modes)
             lvgl.screen_load(self.modes[self.current_mode].page)
             print(f"spectra: switched to {self.modes[self.current_mode].name}")
