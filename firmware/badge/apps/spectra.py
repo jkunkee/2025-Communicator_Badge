@@ -51,7 +51,9 @@ class SpectraMode:
     name: str
     page: lvgl.obj_class
 
-    def __init__(self):
+    def __init__(self, badge):
+        # Need to be able to interrogate band plan settings
+        self.badge = badge
         self.instantiate_page()
 
     def instantiate_page(self):
@@ -100,8 +102,8 @@ class LoRa(SpectraMode):
 
     name = "LoRa"
 
-    def __init__(self):
-        super().__init__()
+    def __init__(self, badge):
+        super().__init__(badge)
     def get_title(self) -> str:
         return self.name + " Hello World"
 
@@ -110,8 +112,8 @@ class WiFi(SpectraMode):
 
     name = "WiFi"
 
-    def __init__(self):
-        super().__init__()
+    def __init__(self, badge):
+        super().__init__(badge)
     def get_title(self) -> str:
         return self.name + " Hello Cruel World"
 
@@ -128,8 +130,8 @@ class Spectra(BaseApp):
 
         self.current_mode : int = 0
         self.modes : list[SpectraMode] = [
-            LoRa(),
-            WiFi(),
+            LoRa(badge),
+            WiFi(badge),
         ]
 
     def switch_to_background(self):
