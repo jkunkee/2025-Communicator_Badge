@@ -50,7 +50,6 @@ def _fn_label(root: lvgl.obj_class, f_key: int, text: str):
         315 - width / 2,
         min(-14 + width / 2, 0)
     ][f_key-1]
-    print(f"f_key: {f_key}, x: {int(x)}, width: {width}")
     label.align(alignment, int(x), 0)
 
 class SpectraMode:
