@@ -189,6 +189,9 @@ class SpectraMode:
         self.chart.set_axis_range(lvgl.chart.AXIS.PRIMARY_Y, self.lower_rssi_limit, self.upper_rssi_limit)
         self.chart.set_div_line_count(0, 6)
         self.chart.set_style_pad_column(1, lvgl.PART.MAIN) # ensure at least one pixel between bars
+        # colorize bars
+        self.chart.add_event_cb(self.colorize_bar, lvgl.EVENT.DRAW_TASK_ADDED, None)
+        self.chart.add_flag(lvgl.obj.FLAG.SEND_DRAW_TASK_EVENTS)
 
         self.chart_scale_y = lvgl.scale(self.display_area)
         self.chart_scale_y.set_width(lvgl.pct(8))
@@ -221,6 +224,36 @@ class SpectraMode:
     def get_title(self) -> str:
         """Override with constructed title string, typically with current freq range"""
         return self.name
+
+    def colorize_bar(self, event):
+        task = event.get_draw_task()
+        base_dsc_void = task.get_draw_dsc()
+        base_dsc = lvgl.draw_dsc_base_t.__cast__(base_dsc_void)
+        if base_dsc.part != lvgl.PART.ITEMS:
+            return
+        fill_task = task.get_fill_dsc()
+        if (fill_task is not None):
+            index = base_dsc.id2
+
+            # lovingly cribbed from spectrum.py
+            rssi = self.data_grid[0][index] # TODO: dynamically select current row
+            dynamic_range = max(20, self.upper_rssi_limit - self.lower_rssi_limit)
+            rssi_above_baseline = rssi - self.lower_rssi_limit
+
+            if self.calibrating:
+                color = 0xffffff
+            elif rssi_above_baseline > dynamic_range * 0.8:
+                color = 0xFF0000  # Red - very strong (top 20%)
+            elif rssi_above_baseline > dynamic_range * 0.6:
+                color = 0xFF8000  # Orange - strong (60-80%)
+            elif rssi_above_baseline > dynamic_range * 0.4:
+                color = 0xFFFF00  # Yellow - moderate (40-60%)
+            elif rssi_above_baseline > dynamic_range * 0.2:
+                color = 0x00FF00  # Green - weak signal (20-40%)
+            else:
+                color = 0x0088FF  # Blue - near baseline (bottom 20%)
+
+            fill_task.color = lvgl.color_hex(color)
 
 class LoRa(SpectraMode):
     """LoRa band scanning using the SX1262."""
