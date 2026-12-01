@@ -208,13 +208,13 @@ class Spectra(BaseApp):
 
     def run_foreground(self):
         if self.badge.keyboard.f1():
-            self.current_mode = (self.current_mode + 1) % len(self.modes)
-            lvgl.screen_load(self.modes[self.current_mode].page)
-            print(f"spectra: switched to {self.modes[self.current_mode].name}")
+            """self.hold()"""
         if self.badge.keyboard.f2():
             """self.recalibrate()"""
         if self.badge.keyboard.f3():
-            """self.switch_to_next_band()"""
+            self.current_mode = (self.current_mode + 1) % len(self.modes)
+            lvgl.screen_load(self.modes[self.current_mode].page)
+            print(f"spectra: switched to {self.modes[self.current_mode].name}")
         if self.badge.keyboard.f4():
             """self.switch_to_settings()"""
         if self.badge.keyboard.f5():
