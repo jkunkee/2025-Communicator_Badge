@@ -6,10 +6,13 @@
 # Does the app always have the LVGL objects allocated, or do we give them up?
 # Let's implement one and see how much it eats.
 
+from array import array
+import math
+import random
+
 import lvgl
 from apps.base_app import BaseApp
 from ui import styles
-import math
 
 _fn_label_style = lvgl.style_t()
 _fn_label_style.init()
@@ -58,10 +61,74 @@ class SpectraMode:
     name: str
     page: lvgl.obj_class
 
+    lower_freq: float = 2400.0
+    upper_freq: float = 2500.0
+    channel_width: float = 100.0
+
+    data_grid: list[array[float]]
+    peaks: array[float]
+
+    lower_rssi_limit: float = -220
+    upper_rssi_limit: float = -190
+
+    calibrating: bool = False
+
     def __init__(self, badge):
         # Need to be able to interrogate band plan settings
         self.badge = badge
+
         self.instantiate_page()
+
+        self.set_initial_band_shape()
+        self.set_up_data()
+
+        self.apply_shape_and_bind_data()
+
+    def apply_shape_and_bind_data(self):
+        chart_data_point_count: int = self.get_channel_count()
+        self.chart.set_axis_range(lvgl.chart.AXIS.PRIMARY_Y, self.lower_rssi_limit * 10, self.upper_rssi_limit * 10)
+        self.chart.set_point_count(chart_data_point_count)
+        self.chart.set_series_values(self.chart_series, self.read_data_row_as_scaled_int(0), chart_data_point_count)
+        self.chart_scale_x.set_total_tick_count(chart_data_point_count)
+        self.chart_scale_x.set_major_tick_every(math.ceil(chart_data_point_count / 5))
+        self.chart_scale_x.set_range(1, chart_data_point_count)
+        self.chart_scale_x.set_style_pad_hor(int(428 * 0.92 / chart_data_point_count / 2), 0)
+        self.chart_scale_y.set_range(self.lower_rssi_limit, self.upper_rssi_limit)
+
+    def set_initial_band_shape(self):
+        """Override with band-specific initialization logic"""
+        # Default to current region
+        self.set_band_shape_by_region(self.badge.lora.region)
+
+    def set_band_shape_by_region(self, region: str):
+        """Override or ignore with band-specific data"""
+        if region == "US":
+            self.set_band_shape(5150.0, 5895.0, 20.0)
+        elif region == "EU":
+            self.set_band_shape(5150.0, 5875.0, 20.0)
+        else:
+            raise ValueError(f"Unsupported region: {region}")
+
+    def set_band_shape(self, lower_freq: float, upper_freq: float, channel_width: float):
+        self.lower_freq = lower_freq
+        self.upper_freq = upper_freq
+        self.channel_width = channel_width
+
+    def read_data_row_as_scaled_int(self, row: int) -> array[int]:
+        """Override with band-specific logic to read a row of data as scaled integers"""
+        # max(value, 500) takes care of -Inf 'empty' values
+        return array('i', [int(max(value, -500) * 10) for value in self.data_grid[row]])
+
+    def set_up_data(self):
+        filler_data = [(random.random() * (self.upper_rssi_limit - self.lower_rssi_limit) + self.lower_rssi_limit) for _ in range(self.get_channel_count())]
+        self.data_grid = [
+            array('f', filler_data)
+            #for _ in range(self.get_channel_count()) # TODO: decide on history storage depth
+        ]
+        self.peaks = array('f', filler_data)
+
+    def get_channel_count(self) -> int:
+        return math.ceil((self.upper_freq - self.lower_freq) / self.channel_width)
 
     def instantiate_page(self):
         self.page = lvgl.obj()
@@ -108,17 +175,18 @@ class SpectraMode:
         self.display_area.add_style(_display_style, 0)
 
         # Instantaneous chart
-        self.chart_data: int[10] = [-102] * 10
+        chart_data_point_count: int = 10
+        chart_data: int[chart_data_point_count] = [-102] * chart_data_point_count
 
         self.chart = lvgl.chart(self.display_area)
         self.chart.add_style(_display_style, 0)
         self.chart.set_size(lvgl.pct(92), lvgl.pct(85))
         self.chart.align(lvgl.ALIGN.TOP_RIGHT, 0, 0)
         self.chart.set_type(lvgl.chart.TYPE.BAR)
-        self.chart.set_point_count(len(self.chart_data))
+        self.chart.set_point_count(chart_data_point_count) # TODO: this can come out because it will be overridden later
         self.chart_series = self.chart.add_series(lvgl.color_hex(0xFF0000), lvgl.chart.AXIS.PRIMARY_Y)
-        self.chart.set_series_values(self.chart_series, self.chart_data, len(self.chart_data))
-        self.chart.set_axis_range(lvgl.chart.AXIS.PRIMARY_Y, -220, 0)
+        self.chart.set_series_values(self.chart_series, chart_data, chart_data_point_count)
+        self.chart.set_axis_range(lvgl.chart.AXIS.PRIMARY_Y, self.lower_rssi_limit, self.upper_rssi_limit)
         self.chart.set_div_line_count(0, 6)
         self.chart.set_style_pad_column(1, lvgl.PART.MAIN) # ensure at least one pixel between bars
 
@@ -129,7 +197,7 @@ class SpectraMode:
         self.chart_scale_y.set_mode(lvgl.scale.MODE.VERTICAL_LEFT)
         self.chart_scale_y.set_total_tick_count(5)
         self.chart_scale_y.set_major_tick_every(2) # redundant?
-        self.chart_scale_y.set_range(-220, 0)
+        self.chart_scale_y.set_range(self.lower_rssi_limit, self.upper_rssi_limit)
         self.chart_scale_y.set_style_line_width(0, lvgl.PART.MAIN)
         self.chart_scale_y.set_style_length(0, lvgl.PART.INDICATOR)
         self.chart_scale_y.set_style_length(0, lvgl.PART.ITEMS)
@@ -141,13 +209,13 @@ class SpectraMode:
         self.chart_scale_x.set_height(lvgl.pct(15))
         self.chart_scale_x.set_mode(lvgl.scale.MODE.HORIZONTAL_BOTTOM)
         self.chart_scale_x.align(lvgl.ALIGN.BOTTOM_RIGHT, 0, 0)
-        self.chart_scale_x.set_total_tick_count(10)
-        self.chart_scale_x.set_major_tick_every(math.ceil(10 / 5))
-        self.chart_scale_x.set_range(1, 10)
+        self.chart_scale_x.set_total_tick_count(chart_data_point_count)
+        self.chart_scale_x.set_major_tick_every(math.ceil(chart_data_point_count / 5))
+        self.chart_scale_x.set_range(1, chart_data_point_count)
         self.chart_scale_x.set_style_line_width(0, lvgl.PART.MAIN)
         self.chart_scale_x.set_style_length(0, lvgl.PART.INDICATOR)
         self.chart_scale_x.set_style_length(0, lvgl.PART.ITEMS)
-        self.chart_scale_x.set_style_pad_hor(int(428 * 0.92 / 10 / 2), 0) # needs to be dynamic to align with bars?!
+        self.chart_scale_x.set_style_pad_hor(int(428 * 0.92 / chart_data_point_count / 2), 0) # needs to be dynamic to align with bars?!
         self.chart_scale_x.set_label_show(True)
 
     def get_title(self) -> str:
@@ -157,12 +225,23 @@ class SpectraMode:
 class LoRa(SpectraMode):
     """LoRa band scanning using the SX1262."""
 
-    name = "LoRa"
+    name: str = "LoRa"
 
     def __init__(self, badge):
+        self.set_band_shape_by_region(badge.lora.region)
         super().__init__(badge)
+
+    def set_band_shape_by_region(self, region: str):
+        # TODO pull from config?
+        if region == "US":
+            self.set_band_shape(902.0, 928.0, 0.5)
+        elif region == "EU":
+            self.set_band_shape(863.0, 870.0, 0.5) # need to check these values
+        else:
+            raise ValueError(f"Unsupported region: {region}")
+
     def get_title(self) -> str:
-        return self.name + " Hello World"
+        return f"{self.name} {self.lower_freq}-{self.upper_freq}MHz"
 
 class WiFi(SpectraMode):
     """WiFi band scanning using the ESP32."""
@@ -171,8 +250,16 @@ class WiFi(SpectraMode):
 
     def __init__(self, badge):
         super().__init__(badge)
+    def set_band_shape_by_region(self, region: str):
+        """Override or ignore with band-specific data"""
+        if region == "US":
+            self.set_band_shape(2401.0, 2473.0, 5.0)
+        elif region == "EU":
+            self.set_band_shape(2401.0, 2483.0, 5.0)
+        else:
+            raise ValueError(f"Unsupported region: {region}")
     def get_title(self) -> str:
-        return self.name + " Hello Cruel World"
+        return f"{self.name} {self.lower_freq}-{self.upper_freq}MHz"
 
 class Spectra(BaseApp):
     """Multi-mode spectrum analyzer app."""
