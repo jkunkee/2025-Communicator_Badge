@@ -225,8 +225,12 @@ class SpectraMode:
         """Override with constructed title string, typically with current freq range"""
         return self.name
 
+    # This annotation doesn't help much, but this function is so hot that anything helps.
+    @micropython.native
     def colorize_bar(self, event):
+        # print(dir(event))['__class__', '__cast__', '__cast_instance__', '__dereference__', 'get_code', 'get_cover_area', 'get_current_target', 'get_current_target_obj', 'get_draw_task', 'get_hit_test_info', 'get_indev', 'get_invalidated_area', 'get_key', 'get_layer', 'get_old_size', 'get_param', 'get_rotary_diff', 'get_scroll_anim', 'get_self_size_info', 'get_target', 'get_target_obj', 'get_user_data', 'set_cover_res', 'set_ext_draw_size', 'stop_bubbling', 'stop_processing']
         task = event.get_draw_task()
+        #print(dir(task))['__class__', '__cast__', '__cast_instance__', '__dereference__', 'get_arc_dsc', 'get_area', 'get_border_dsc', 'get_box_shadow_dsc', 'get_dependent_count', 'get_draw_dsc', 'get_fill_dsc', 'get_image_dsc', 'get_label_dsc', 'get_line_dsc', 'get_triangle_dsc', 'get_type', 'label_iterate_characters', 'unit_draw_letter']
         base_dsc_void = task.get_draw_dsc()
         base_dsc = lvgl.draw_dsc_base_t.__cast__(base_dsc_void)
         if base_dsc.part != lvgl.PART.ITEMS:
@@ -234,6 +238,10 @@ class SpectraMode:
         fill_task = task.get_fill_dsc()
         if (fill_task is not None):
             index = base_dsc.id2
+            
+            #chart = event.get_target_obj()
+            # TODO: this data fetch is probably wrong for my design, a it returns float bit patterns as ints
+            #data_array = chart.get_series_y_array(chart.get_series_next(None))
 
             # lovingly cribbed from spectrum.py
             rssi = self.data_grid[0][index] # TODO: dynamically select current row
@@ -254,6 +262,27 @@ class SpectraMode:
                 color = 0x0088FF  # Blue - near baseline (bottom 20%)
 
             fill_task.color = lvgl.color_hex(color)
+
+    # TODO under construction
+    def capture_radio(self):
+        pass
+    def release_radio(self):
+        pass
+    def sweep(self):
+        for idx, _ in enumerate(self.data_grid[0]):
+            self.data_grid[0][idx] = random.random() * (self.upper_rssi_limit - self.lower_rssi_limit) + self.lower_rssi_limit
+    # These always point at the next place to write
+    row: int = 0
+    channel: int = 0
+    def read_one(self) -> float:
+        # TODO track column and row
+        self.data_grid[self.row][self.channel] = random.random() * (self.upper_rssi_limit - self.lower_rssi_limit) + self.lower_rssi_limit
+        self.channel += 1
+        if self.channel >= len(self.data_grid[self.row]):
+            self.channel = 0
+            self.row += 1
+            if self.row >= len(self.data_grid):
+                self.row = 0
 
 class LoRa(SpectraMode):
     """LoRa band scanning using the SX1262."""
